@@ -6,7 +6,18 @@ import appdaemon.plugins.hass.hassapi as hass
 # wake-up light an hour late is not a rounding error to the person it wakes.
 from datetime import datetime
 import math
+import time
 from typing import Dict, Optional
+
+# T-72k: the presence gate's modules. Imported defensively, unlike every other
+# consumer: this app wakes a child (PROJECT_RULES §6), so a missing or stale
+# shared module must degrade the notice to "send anyway", never stop the app
+# from loading -- a failed import here would be a missed school morning.
+try:
+    import irisone_bus
+    import notification_policy as policy
+except ImportError:  # pragma: no cover -- exercised by test via monkeypatch
+    irisone_bus = policy = None
 
 WEEKDAYS = frozenset({"monday", "tuesday", "wednesday", "thursday",
                       "friday", "saturday", "sunday"})
@@ -193,12 +204,7 @@ class WakeupLight(hass.Hass):
         if state == "on":
             return True
         if state != "off":
-            self.log(
-                f"calendar {self.cal_entity} reads {state!r} -- ambiguous, "
-                f"proceeding WITH the wake-up (owner decision 2026-08-30) "
-                f"and notifying", level="WARNING",
-            )
-            self._notify_ambiguity(state)
+            self._ambiguous("calendar", self.cal_entity, state)
         return False
 
     def _override_allows_ramp(self):
@@ -216,21 +222,49 @@ class WakeupLight(hass.Hass):
         if state == "off":
             return False
         if state != "on":
-            self.log(
-                f"override {self.override_entity} reads {state!r} -- "
-                f"ambiguous, proceeding WITH the wake-up (owner decision "
-                f"2026-08-30) and notifying", level="WARNING",
-            )
-            self._notify_ambiguity(state)
+            self._ambiguous("override", self.override_entity, state)
         return True
 
+    def _is_wake_day(self, now=None) -> bool:
+        """True when today's day config is active -- a ramp is due today."""
+        now = now or self.get_now()
+        return bool(self.days.get(now.strftime("%A").lower(), {}).get("active", False))
+
+    def _ambiguous(self, what, entity, state):
+        """An unreadable calendar/override: WARNING + notice, on wake days only.
+
+        T-77 (owner, 2026-10-29): "the waking-anyway when calendar is
+        unreachable should only be true for weekdays!" The wake itself already
+        obeys this -- get_today_schedule() returns None on an inactive day --
+        but the 03:30 read ran every day and announced a wake-up on Saturday
+        and Sunday that never happens. Return values are unchanged: the
+        fail-open direction of 2026-08-30 is untouched.
+        """
+        if not self._is_wake_day():
+            self.log(f"{what} {entity} reads {state!r} -- not a wake day, "
+                     f"nothing to do", level="DEBUG")
+            return
+        self.log(
+            f"{what} {entity} reads {state!r} -- ambiguous, proceeding WITH "
+            f"the wake-up (owner decision 2026-08-30) and notifying",
+            level="WARNING",
+        )
+        self._notify_ambiguity(state)
+
     def _notify_ambiguity(self, state):
-        """Tell a human the same morning; at most once per day."""
+        """Tell a human the same morning; at most once per day.
+
+        URGENT (owner, IQ-24 2026-10-29): a broken calendar matters for
+        tomorrow's school morning wherever you are. The gate never drops it;
+        it is called so the class is stated (IQ-12) and counted (IQ-28), and
+        any failure in it degrades to sending.
+        """
         today = self.get_now().date()
         if self._ambiguity_notified_on == today:
             return
         self._ambiguity_notified_on = today
         for target in self.notify_targets:
+            self._gate_urgent(target)
             try:
                 self.call_service(
                     f"notify/{target}",
@@ -244,6 +278,18 @@ class WakeupLight(hass.Hass):
             except Exception as e:
                 self.log(f"ambiguity notification to {target} failed: {e}",
                          level="ERROR")
+
+    def _gate_urgent(self, target):
+        """State URGENT and count it. Never raises: this app must not fail here."""
+        try:
+            in_home, _ = irisone_bus.presence_for_target(
+                self.get_state(irisone_bus.DOMAIN), target, time.time())
+            _, reason = policy.should_notify(policy.URGENT, in_home)
+            self.fire_event(irisone_bus.GATE_EVENT, **irisone_bus.gate_event(
+                self.name, "calendar_ambiguous", target, policy.URGENT, True, reason))
+        except Exception as e:
+            self.log(f"[presence] gate/counter unavailable, sending anyway: {e}",
+                     level="WARNING")
 
     def check_calendar_exception(self, kwargs):
         """At 03:30, turn the calendar's answer into the override switch.
