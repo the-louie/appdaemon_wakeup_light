@@ -410,6 +410,7 @@ class WakeupLight(hass.Hass):
         start_time, end_time, turnoff_time = schedule['start'], schedule['end'], schedule['turnoff']
 
         if self._seconds_between(turnoff_time, now) <= 0:
+            self._catch_up_turnoff(turnoff_time, now)
             return
         elif self._seconds_between(start_time, now) > 0:
             delay = self._seconds_between(start_time, now)
@@ -528,6 +529,29 @@ class WakeupLight(hass.Hass):
         )
 
         self.turn_on(self.entity, brightness=brightness)
+
+    # H-76: how long after turnoff a still-lit lamp counts as a missed turnoff.
+    CATCH_UP_S = 30 * 60
+
+    def _catch_up_turnoff(self, turnoff_time: datetime, now: datetime):
+        """Turn the lamp off if its turnoff fell inside a restart (H-76).
+
+        2026-12-11 the 07:20 turnoff fell inside an HA restart; initialize()
+        at 07:21:52 saw turnoff already past and did nothing, and the lamp
+        burned until 18:50. Within CATCH_UP_S after turnoff, a lit lamp is the
+        ramp's leftover, not someone's choice, so it is turned off. Later than
+        that it is left alone: someone may have switched it on. The lamp's own
+        last_changed cannot decide it, because an HA restart resets it.
+        """
+        late = self._seconds_between(now, turnoff_time)
+        if late > self.CATCH_UP_S:
+            return
+        if self.get_state(self.entity) != "on":
+            return
+        self.log(f"[H-76] turnoff {turnoff_time.strftime('%H:%M')} was missed "
+                 f"({late:.0f} s ago, likely a restart) and the lamp is on: "
+                 f"turning it off now", level="WARNING")
+        self.turn_off_light()
 
     def turn_off_light(self, kwargs=None):
         """Turn off the light and cleanup"""
