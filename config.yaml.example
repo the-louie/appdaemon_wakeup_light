@@ -74,6 +74,6 @@ wakeupLight:
   override_switch: input_boolean.vaknalampa_aktiv
 
   # Phones to tell when the calendar or the override switch can't be read. Not set:
-  # the lamp wakes anyway, and the app only logs an error at start.
+  # the lamp wakes anyway, and it is only in the log.
   # notify_targets:
   #   - mobile_app_phone

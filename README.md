@@ -190,7 +190,7 @@ wakeupLight:
   reads `unavailable`/`unknown` — HA restarting overnight, integration not
   yet loaded — the app logs a WARNING, **wakes anyway**, and sends a phone
   notification to `notify_targets` (channel `watchdog_alerts`, once per day at
-  most; without `notify_targets` there is only an error in the log at start). A spurious
+  most; without `notify_targets` it is only in the log). A spurious
   wake-up on a holiday is recoverable; a missed school morning is not.
 - **Inactive Days**: days with `active: false` are skipped; a *partially*
   specified active day is a startup error, never silently default-filled.

@@ -149,7 +149,9 @@ class WakeupLight(hass.Hass):
                 f"exist in Home Assistant")
 
         targets = self.args.get("notify_targets") or []
-        self.notify_targets = [targets] if isinstance(targets, str) else list(targets)
+        self.notify_targets = [targets] if isinstance(targets, str) else targets
+        if not isinstance(self.notify_targets, list) or not all(t and isinstance(t, str) for t in self.notify_targets):
+            raise ValueError(f"notify_targets must be a list of notify services, got {targets!r}")
         if not self.notify_targets and (self.cal_entity or self.override_entity):
             self.log("notify_targets is not set: nobody is told when the calendar or the "
                      "override switch can't be read. The lamp wakes as usual.", level="ERROR")
@@ -250,9 +252,9 @@ class WakeupLight(hass.Hass):
             f"the wake-up (owner decision 2026-08-30) and notifying",
             level="WARNING",
         )
-        self._notify_ambiguity(state)
+        self._notify_ambiguity(entity, state)
 
-    def _notify_ambiguity(self, state):
+    def _notify_ambiguity(self, entity, state):
         """Tell a human the same morning; at most once per day.
 
         URGENT (owner, IQ-24 2026-10-29): a broken calendar matters for
@@ -269,9 +271,9 @@ class WakeupLight(hass.Hass):
             try:
                 self.call_service(
                     f"notify/{target}",
-                    title="Vaknalampan: kalendern gick inte att läsa",
+                    title=f"Vaknalampan: {'kalendern' if entity == self.cal_entity else 'knappen'} gick inte att läsa",
                     message=(
-                        f"{self.cal_entity} är {state!r}. Lampan kör ändå "
+                        f"{entity} är {state!r}. Lampan kör ändå "
                         f"(hellre en väckning för mycket än en missad "
                         f"skolmorgon)."),
                     data=self._notification_data(),
