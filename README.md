@@ -189,7 +189,8 @@ wakeupLight:
 - **Fail-open on ambiguity** (owner decision 2026-08-30): if the calendar
   reads `unavailable`/`unknown` — HA restarting overnight, integration not
   yet loaded — the app logs a WARNING, **wakes anyway**, and sends a phone
-  notification (channel `watchdog_alerts`, once per day at most). A spurious
+  notification to `notify_targets` (channel `watchdog_alerts`, once per day at
+  most; without `notify_targets` there is only an error in the log at start). A spurious
   wake-up on a holiday is recoverable; a missed school morning is not.
 - **Inactive Days**: days with `active: false` are skipped; a *partially*
   specified active day is a startup error, never silently default-filled.

@@ -72,3 +72,8 @@ wakeupLight:
   # know", and those WAKE AND NOTIFY -- a spurious wake-up is recoverable where
   # a missed school morning is not.
   override_switch: input_boolean.vaknalampa_aktiv
+
+  # Phones to tell when the calendar or the override switch can't be read. Not set:
+  # the lamp wakes anyway, and the app only logs an error at start.
+  # notify_targets:
+  #   - mobile_app_phone

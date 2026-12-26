@@ -148,10 +148,11 @@ class WakeupLight(hass.Hass):
                 f"override_switch entity {self.override_entity!r} does not "
                 f"exist in Home Assistant")
 
-        # Ambiguity notifications reuse the watchdog's target (T-33 step 3
-        # scope note: one notification mechanism, not two).
-        self.notify_targets = self.args.get(
-            "notify_targets", ["mobile_app_pixel_9_pro"])
+        targets = self.args.get("notify_targets") or []
+        self.notify_targets = [targets] if isinstance(targets, str) else list(targets)
+        if not self.notify_targets and (self.cal_entity or self.override_entity):
+            self.log("notify_targets is not set: nobody is told when the calendar or the "
+                     "override switch can't be read. The lamp wakes as usual.", level="ERROR")
         # Reuses the watchdog's channel: it is proven delivering on the
         # operator's phone, and a brand-new channel would be discarded by
         # Android until someone creates it there (the T-52 trap).
