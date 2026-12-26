@@ -149,9 +149,11 @@ class WakeupLight(hass.Hass):
                 f"exist in Home Assistant")
 
         targets = self.args.get("notify_targets") or []
-        self.notify_targets = [targets] if isinstance(targets, str) else targets
-        if not isinstance(self.notify_targets, list) or not all(t and isinstance(t, str) for t in self.notify_targets):
-            raise ValueError(f"notify_targets must be a list of notify services, got {targets!r}")
+        given = [targets] if isinstance(targets, str) else targets
+        self.notify_targets = [t for t in given if t and isinstance(t, str)] if isinstance(given, list) else []
+        if self.notify_targets != given:  # not a reason to stop: an alarm that wakes nobody is worse
+            self.log(f"notify_targets must be a list of notify services, got {targets!r}: "
+                     f"only {self.notify_targets} are told", level="ERROR")
         if not self.notify_targets and (self.cal_entity or self.override_entity):
             self.log("notify_targets is not set: nobody is told when the calendar or the "
                      "override switch can't be read. The lamp wakes as usual.", level="ERROR")
